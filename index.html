@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tính Tiền Điện Nước Hàng Tháng - GitHub Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen pb-12">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-bolt"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-slate-900 text-base sm:text-lg leading-tight">Sổ Điện Nước Cá Nhân</h1>
+                    <p class="text-xs text-slate-500">Lưu trữ trực tiếp GitHub JSON</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <span id="syncStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span> Chưa kết nối GitHub
+                </span>
+                <button onclick="syncFromGitHub(true)" id="btnSyncNow" title="Tải lại dữ liệu từ GitHub" class="hidden p-2 text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+                <button onclick="openConfigModal()" class="px-3 py-1.5 text-xs sm:text-sm font-medium bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition flex items-center gap-1.5">
+                    <i class="fa-brands fa-github"></i> Cấu hình GitHub
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 mt-6 space-y-6">
+
+        <!-- Banner nhắc cấu hình nếu chưa có -->
+        <div id="setupAlert" class="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+                <i class="fa-solid fa-circle-info text-amber-600 mt-0.5"></i>
+                <div class="text-sm text-amber-900">
+                    <p class="font-semibold">Đang chạy ở chế độ lưu tạm trên trình duyệt</p>
+                    <p class="text-amber-700 text-xs mt-0.5">Bấm "Cấu hình GitHub" để nhập Repo và Token, dữ liệu sẽ tự động lưu thành file JSON trong thư mục GitHub của bạn.</p>
+                </div>
+            </div>
+            <button onclick="openConfigModal()" class="shrink-0 text-xs font-semibold bg-amber-600 text-white px-3 py-1.5 rounded-lg hover:bg-amber-700">
+                Thiết lập ngay
+            </button>
+        </div>
+
+        <!-- Grid Nhập liệu & Kết quả tạm tính -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Cột trái: Form nhập chỉ số -->
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-calculator text-blue-600"></i>
+                        <span id="formTitle">Nhập chỉ số kỳ mới</span>
+                    </h2>
+                    <input type="month" id="billingMonth" class="text-sm border border-slate-300 rounded-lg px-2.5 py-1 font-medium text-slate-700 focus:outline-none focus:border-blue-500">
+                </div>
+
+                <!-- Đơn giá cố định -->
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Đơn giá áp dụng (VNĐ)</span>
+                        <button type="button" onclick="toggleLockPrice()" id="btnLockPrice" class="text-xs text-blue-600 hover:underline flex items-center gap-1 font-medium">
+                            <i class="fa-solid fa-lock"></i> Đang khóa (Mở sửa)
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500 block mb-1">Giá điện / kWh</label>
+                            <input type="number" id="elecPrice" value="3550" disabled oninput="calculateLive()" class="w-full px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-200 bg-slate-100 text-slate-600">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500 block mb-1">Giá nước / m³</label>
+                            <input type="number" id="waterPrice" value="25000" disabled oninput="calculateLive()" class="w-full px-3 py-1.5 text-sm font-semibold rounded-lg border border-slate-200 bg-slate-100 text-slate-600">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nhập chỉ số Điện -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-semibold text-amber-600 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bolt"></i> Chỉ số Điện (kWh)
+                        </span>
+                        <span id="elecUsageBadge" class="text-xs font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-700">Tiêu thụ: 0 kWh</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500 block mb-1">Chỉ số cũ</label>
+                            <input type="number" step="any" id="elecOld" placeholder="0" oninput="calculateLive()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500 block mb-1">Chỉ số mới</label>
+                            <input type="number" step="any" id="elecNew" placeholder="Nhập số mới..." oninput="calculateLive()" class="w-full px-3 py-2 text-sm font-semibold border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nhập chỉ số Nước -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-semibold text-sky-600 flex items-center gap-1.5">
+                            <i class="fa-solid fa-droplet"></i> Chỉ số Nước (m³)
+                        </span>
+                        <span id="waterUsageBadge" class="text-xs font-semibold px-2 py-0.5 rounded bg-sky-50 text-sky-700">Tiêu thụ: 0 m³</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500 block mb-1">Chỉ số cũ</label>
+                            <input type="number" step="any" id="waterOld" placeholder="0" oninput="calculateLive()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500 block mb-1">Chỉ số mới</label>
+                            <input type="number" step="any" id="waterNew" placeholder="Nhập số mới..." oninput="calculateLive()" class="w-full px-3 py-2 text-sm font-semibold border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ghi chú -->
+                <div>
+                    <label class="text-xs text-slate-500 block mb-1">Ghi chú (tùy chọn)</label>
+                    <input type="text" id="noteInput" placeholder="VD: Đã chuyển khoản ngày 05..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                </div>
+
+                <input type="hidden" id="editingId" value="">
+
+                <!-- Nút hành động -->
+                <div class="flex items-center gap-2 pt-1">
+                    <button type="button" onclick="saveRecord()" id="btnSave" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span id="btnSaveText">Tính & Lưu lên GitHub</span>
+                    </button>
+                    <button type="button" onclick="resetForm()" id="btnCancelEdit" class="hidden px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium rounded-xl transition">
+                        Hủy sửa
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cột phải: Hóa đơn tạm tính & Biểu đồ -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                <!-- Card tổng tiền -->
+                <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-5 shadow-md space-y-4">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Chi tiết tạm tính</span>
+                        <button onclick="copySummary()" class="text-xs bg-white/10 hover:bg-white/20 px-2.5 py-1 rounded-lg transition flex items-center gap-1.5">
+                            <i class="fa-regular fa-copy"></i> Copy hóa đơn
+                        </button>
+                    </div>
+
+                    <div class="space-y-2.5 text-sm border-b border-white/10 pb-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-300">Tiền điện (<span id="sumElecUnit">0</span> kWh × <span id="sumElecRate">3.550</span>)</span>
+                            <span id="sumElecMoney" class="font-semibold text-amber-400">0 đ</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-300">Tiền nước (<span id="sumWaterUnit">0</span> m³ × <span id="sumWaterRate">25.000</span>)</span>
+                            <span id="sumWaterMoney" class="font-semibold text-sky-400">0 đ</span>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-end">
+                        <div>
+                            <p class="text-xs text-slate-400">Tổng cộng thanh toán</p>
+                            <p id="validationWarn" class="text-xs text-rose-400 mt-0.5 hidden">Chỉ số mới phải lớn hơn hoặc bằng số cũ!</p>
+                        </div>
+                        <p id="sumTotalMoney" class="text-2xl sm:text-3xl font-bold text-emerald-400">0 đ</p>
+                    </div>
+                </div>
+
+                <!-- Card Biểu đồ -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex-1 flex flex-col justify-between">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Biểu đồ chi phí 6 kỳ gần nhất</h3>
+                    <div class="relative h-48 w-full">
+                        <canvas id="expenseChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bảng lịch sử -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-bold text-slate-800">Lịch sử đã lưu</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">File lưu trữ: <code id="displayFilePath" class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">data/dien-nuoc.json</code></p>
+                </div>
+                <button onclick="exportLocalJSON()" class="text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-download"></i> Tải file JSON dự phòng
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
+                            <th class="py-3 px-4 font-semibold">Tháng</th>
+                            <th class="py-3 px-4 font-semibold">Điện (Cũ → Mới)</th>
+                            <th class="py-3 px-4 font-semibold">Nước (Cũ → Mới)</th>
+                            <th class="py-3 px-4 font-semibold text-right">Tổng tiền</th>
+                            <th class="py-3 px-4 font-semibold text-center">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody" class="divide-y divide-slate-100">
+                        <tr>
+                            <td colspan="5" class="py-8 text-center text-slate-400">Chưa có dữ liệu nào được lưu.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal Cấu hình GitHub -->
+    <div id="configModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fa-brands fa-github text-lg"></i> Kết nối GitHub Repository
+                </h3>
+                <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-sm">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tên tài khoản GitHub (Username)</label>
+                    <input type="text" id="cfgOwner" placeholder="VD: nguyenvana" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tên Repository</label>
+                    <input type="text" id="cfgRepo" placeholder="VD: tinh-tien-dien-nuoc" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Đường dẫn file JSON trong Repo</label>
+                    <input type="text" id="cfgPath" value="data/dien-nuoc.json" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Personal Access Token (Fine-grained)</label>
+                    <input type="password" id="cfgToken" placeholder="github_pat_..." class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                    <p class="text-[11px] text-slate-500 mt-1">Token chỉ lưu trên trình duyệt của bạn, không gửi đi đâu khác ngoài GitHub API.</p>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button onclick="closeConfigModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Đóng</button>
+                <button onclick="saveGitHubConfig()" class="px-4 py-2 text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 rounded-lg">
+                    Lưu & Kiểm tra kết nối
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Thông báo -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-2.5">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">Thông báo</span>
+    </div>
+
+    <script>
+        // --- KHỞI TẠO BIẾN TOÀN CỤC ---
+        let records = [];
+        let currentFileSha = null;
+        let chartInstance = null;
+        let isPriceLocked = true;
+
+        const STORAGE_KEY_CFG = 'gh_utility_config_v1';
+        const STORAGE_KEY_DATA = 'gh_utility_local_data_v1';
+
+        // --- KHỞI CHẠY KHI LOAD TRANG ---
+        window.addEventListener('DOMContentLoaded', () => {
+            // Mặc định tháng hiện tại
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            document.getElementById('billingMonth').value = `${yyyy}-${mm}`;
+
+            // Nạp dữ liệu cục bộ trước để hiển thị tức thì
+            const localData = localStorage.getItem(STORAGE_KEY_DATA);
+            if (localData) {
+                try { records = JSON.parse(localData); } catch (e) { records = []; }
+            }
+            renderAll();
+
+            // Kiểm tra cấu hình GitHub
+            const cfg = getConfig();
+            if (cfg && cfg.owner && cfg.repo && cfg.token) {
+                document.getElementById('setupAlert').classList.add('hidden');
+                document.getElementById('btnSyncNow').classList.remove('hidden');
+                document.getElementById('displayFilePath').textContent = cfg.path || 'data/dien-nuoc.json';
+                syncFromGitHub(false);
+            }
+        });
+
+        // --- QUẢN LÝ CẤU HÌNH GITHUB ---
+        function getConfig() {
+            try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CFG)); } catch { return null; }
+        }
+
+        function openConfigModal() {
+            const cfg = getConfig() || {};
+            document.getElementById('cfgOwner').value = cfg.owner || '';
+            document.getElementById('cfgRepo').value = cfg.repo || '';
+            document.getElementById('cfgPath').value = cfg.path || 'data/dien-nuoc.json';
+            document.getElementById('cfgToken').value = cfg.token || '';
+            document.getElementById('configModal').classList.remove('hidden');
+            document.getElementById('configModal').classList.add('flex');
+        }
+
+        function closeConfigModal() {
+            document.getElementById('configModal').classList.add('hidden');
+            document.getElementById('configModal').classList.remove('flex');
+        }
+
+        async function saveGitHubConfig() {
+            const owner = document.getElementById('cfgOwner').value.trim();
+            const repo = document.getElementById('cfgRepo').value.trim();
+            const path = document.getElementById('cfgPath').value.trim() || 'data/dien-nuoc.json';
+            const token = document.getElementById('cfgToken').value.trim();
+
+            if (!owner || !repo || !token) {
+                showToast('Vui lòng nhập đủ Username, Repo và Token!', 'error');
+                return;
+            }
+
+            localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify({ owner, repo, path, token }));
+            document.getElementById('displayFilePath').textContent = path;
+            document.getElementById('setupAlert').classList.add('hidden');
+            document.getElementById('btnSyncNow').classList.remove('hidden');
+            closeConfigModal();
+            await syncFromGitHub(true);
+        }
+
+        // --- MÃ HÓA BASE64 CHUẨN UTF-8 (HỖ TRỢ TIẾNG VIỆT) ---
+        function utf8ToBase64(str) {
+            const bytes = new TextEncoder().encode(str);
+            let binString = '';
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binString += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binString);
+        }
+
+        function base64ToUtf8(base64) {
+            const binString = atob(base64.replace(/\s/g, ''));
+            const bytes = new Uint8Array(binString.length);
+            for (let i = 0; i < binString.length; i++) {
+                bytes[i] = binString.charCodeAt(i);
+            }
+            return new TextDecoder().decode(bytes);
+        }
+
+        // --- ĐỒNG BỘ GITHUB API (GET & PUT) ---
+        function setSyncBadge(state, text) {
+            const badge = document.getElementById('syncStatusBadge');
+            const colors = {
+                loading: 'bg-blue-50 text-blue-700',
+                ok: 'bg-emerald-50 text-emerald-700',
+                error: 'bg-rose-50 text-rose-700',
+                offline: 'bg-slate-100 text-slate-600'
+            };
+            const dots = {
+                loading: 'bg-blue-500 animate-ping',
+                ok: 'bg-emerald-500',
+                error: 'bg-rose-500',
+                offline: 'bg-slate-400'
+            };
+            badge.className = `text-xs px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 ${colors[state]}`;
+            badge.innerHTML = `<span class="w-2 h-2 rounded-full ${dots[state]}"></span> ${text}`;
+        }
+
+        async function syncFromGitHub(notify = false) {
+            const cfg = getConfig();
+            if (!cfg || !cfg.token) return;
+
+            setSyncBadge('loading', 'Đang tải từ GitHub...');
+            // Thêm timestamp ?t=... để tránh trình duyệt cache API
+            const url = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}?t=${Date.now()}`;
+
+            try {
+                const res = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${cfg.token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+
+                if (res.status === 404) {
+                    // File chưa tồn tại trên Repo -> Sẽ tự tạo khi bấm Lưu lần đầu
+                    currentFileSha = null;
+                    setSyncBadge('ok', 'Sẵn sàng (Tạo file mới khi lưu)');
+                    if (notify) showToast('Kết nối thành công! File JSON sẽ tự tạo khi bạn lưu kỳ đầu tiên.');
+                    return;
+                }
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.message || `Lỗi HTTP ${res.status}`);
+                }
+
+                const data = await res.json();
+                currentFileSha = data.sha;
+                const decodedContent = base64ToUtf8(data.content);
+                records = JSON.parse(decodedContent);
+                localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(records));
+
+                renderAll();
+                setSyncBadge('ok', 'Đã đồng bộ GitHub');
+                if (notify) showToast('Đã tải dữ liệu mới nhất từ GitHub!');
+            } catch (err) {
+                console.error(err);
+                setSyncBadge('error', 'Lỗi kết nối GitHub');
+                showToast(`Lỗi GitHub: ${err.message}`, 'error');
+            }
+        }
+
+        async function pushToGitHub(commitMessage) {
+            const cfg = getConfig();
+            localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(records));
+
+            if (!cfg || !cfg.token) {
+                showToast('Đã lưu trên trình duyệt (Chưa cấu hình GitHub).');
+                return true;
+            }
+
+            setSyncBadge('loading', 'Đang ghi lên GitHub...');
+            const url = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
+
+            try {
+                // Lấy SHA mới nhất trước khi ghi để tránh lỗi xung đột 409
+                const checkRes = await fetch(`${url}?t=${Date.now()}`, {
+                    headers: {
+                        'Authorization': `Bearer ${cfg.token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (checkRes.ok) {
+                    const checkData = await checkRes.json();
+                    currentFileSha = checkData.sha;
+                } else if (checkRes.status === 404) {
+                    currentFileSha = null;
+                }
+
+                const jsonString = JSON.stringify(records, null, 2);
+                const payload = {
+                    message: commitMessage,
+                    content: utf8ToBase64(jsonString)
+                };
+                if (currentFileSha) {
+                    payload.sha = currentFileSha;
+                }
+
+                const putRes = await fetch(url, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${cfg.token}`,
+                        'Accept': 'application/vnd.github+json',
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!putRes.ok) {
+                    const err = await putRes.json();
+                    throw new Error(err.message || `Lỗi ghi HTTP ${putRes.status}`);
+                }
+
+                const putData = await putRes.json();
+                currentFileSha = putData.content.sha;
+                setSyncBadge('ok', 'Đã lưu lên GitHub');
+                showToast('Đã lưu dữ liệu vào file JSON trên GitHub!');
+                return true;
+            } catch (err) {
+                console.error(err);
+                setSyncBadge('error', 'Lỗi lưu GitHub');
+                showToast(`Lưu thất bại: ${err.message}`, 'error');
+                return false;
+            }
+        }
+
+        // --- LOGIC TÍNH TOÁN & FORM ---
+        function formatVND(num) {
+            return Math.round(num).toLocaleString('vi-VN') + ' đ';
+        }
+
+        function toggleLockPrice() {
+            isPriceLocked = !isPriceLocked;
+            const eInput = document.getElementById('elecPrice');
+            const wInput = document.getElementById('waterPrice');
+            const btn = document.getElementById('btnLockPrice');
+
+            eInput.disabled = isPriceLocked;
+            wInput.disabled = isPriceLocked;
+
+            if (isPriceLocked) {
+                eInput.classList.add('bg-slate-100', 'text-slate-600');
+                wInput.classList.add('bg-slate-100', 'text-slate-600');
+                btn.innerHTML = '<i class="fa-solid fa-lock"></i> Đang khóa (Mở sửa)';
+            } else {
+                eInput.classList.remove('bg-slate-100', 'text-slate-600');
+                wInput.classList.remove('bg-slate-100', 'text-slate-600');
+                btn.innerHTML = '<i class="fa-solid fa-lock-open text-amber-600"></i> Khóa lại';
+            }
+        }
+
+        function calculateLive() {
+            const eRate = parseFloat(document.getElementById('elecPrice').value) || 0;
+            const wRate = parseFloat(document.getElementById('waterPrice').value) || 0;
+
+            const eOld = parseFloat(document.getElementById('elecOld').value) || 0;
+            const eNew = parseFloat(document.getElementById('elecNew').value);
+            const wOld = parseFloat(document.getElementById('waterOld').value) || 0;
+            const wNew = parseFloat(document.getElementById('waterNew').value);
+
+            const hasElecNew = !isNaN(eNew);
+            const hasWaterNew = !isNaN(wNew);
+
+            const eDiff = hasElecNew ? (eNew - eOld) : 0;
+            const wDiff = hasWaterNew ? (wNew - wOld) : 0;
+
+            const isInvalid = (hasElecNew && eDiff < 0) || (hasWaterNew && wDiff < 0);
+            document.getElementById('validationWarn').classList.toggle('hidden', !isInvalid);
+
+            const safeEDiff = Math.max(0, eDiff);
+            const safeWDiff = Math.max(0, wDiff);
+
+            const eMoney = safeEDiff * eRate;
+            const wMoney = safeWDiff * wRate;
+            const total = eMoney + wMoney;
+
+            document.getElementById('elecUsageBadge').textContent = `Tiêu thụ: ${safeEDiff} kWh`;
+            document.getElementById('waterUsageBadge').textContent = `Tiêu thụ: ${safeWDiff} m³`;
+
+            document.getElementById('sumElecUnit').textContent = safeEDiff;
+            document.getElementById('sumElecRate').textContent = eRate.toLocaleString('vi-VN');
+            document.getElementById('sumElecMoney').textContent = formatVND(eMoney);
+
+            document.getElementById('sumWaterUnit').textContent = safeWDiff;
+            document.getElementById('sumWaterRate').textContent = wRate.toLocaleString('vi-VN');
+            document.getElementById('sumWaterMoney').textContent = formatVND(wMoney);
+
+            document.getElementById('sumTotalMoney').textContent = formatVND(total);
+
+            return { eRate, wRate, eOld, eNew, wOld, wNew, eDiff: safeEDiff, wDiff: safeWDiff, eMoney, wMoney, total, isInvalid, hasElecNew, hasWaterNew };
+        }
+
+        async function saveRecord() {
+            const month = document.getElementById('billingMonth').value;
+            const note = document.getElementById('noteInput').value.trim();
+            const editingId = document.getElementById('editingId').value;
+            const calc = calculateLive();
+
+            if (!month) {
+                showToast('Vui lòng chọn tháng thanh toán!', 'error');
+                return;
+            }
+            if (!calc.hasElecNew || !calc.hasWaterNew) {
+                showToast('Vui lòng nhập đầy đủ chỉ số điện và nước mới!', 'error');
+                return;
+            }
+            if (calc.isInvalid) {
+                showToast('Chỉ số mới không được nhỏ hơn chỉ số cũ!', 'error');
+                return;
+            }
+
+            const btnSave = document.getElementById('btnSave');
+            btnSave.disabled = true;
+            btnSave.classList.add('opacity-70');
+
+            const recordObj = {
+                id: editingId || Date.now().toString(),
+                month,
+                elecOld: calc.eOld,
+                elecNew: calc.eNew,
+                elecUsage: calc.eDiff,
+                elecRate: calc.eRate,
+                elecMoney: Math.round(calc.eMoney),
+                waterOld: calc.wOld,
+                waterNew: calc.wNew,
+                waterUsage: calc.wDiff,
+                waterRate: calc.wRate,
+                waterMoney: Math.round(calc.wMoney),
+                totalMoney: Math.round(calc.total),
+                note,
+                updatedAt: new Date().toISOString()
+            };
+
+            if (editingId) {
+                const idx = records.findIndex(r => r.id === editingId);
+                if (idx !== -1) records[idx] = recordObj;
+            } else {
+                records.push(recordObj);
+            }
+
+            // Sắp xếp tháng mới nhất lên đầu
+            records.sort((a, b) => b.month.localeCompare(a.month));
+
+            const actionText = editingId ? `Cập nhật kỳ ${month}` : `Thêm kỳ ${month}`;
+            await pushToGitHub(`${actionText}: ${formatVND(recordObj.totalMoney)}`);
+
+            resetForm();
+            renderAll();
+
+            btnSave.disabled = false;
+            btnSave.classList.remove('opacity-70');
+        }
+
+        function editRecord(id) {
+            const r = records.find(item => item.id === id);
+            if (!r) return;
+
+            document.getElementById('editingId').value = r.id;
+            document.getElementById('billingMonth').value = r.month;
+            document.getElementById('elecPrice').value = r.elecRate;
+            document.getElementById('waterPrice').value = r.waterRate;
+            document.getElementById('elecOld').value = r.elecOld;
+            document.getElementById('elecNew').value = r.elecNew;
+            document.getElementById('waterOld').value = r.waterOld;
+            document.getElementById('waterNew').value = r.waterNew;
+            document.getElementById('noteInput').value = r.note || '';
+
+            document.getElementById('formTitle').textContent = `Đang sửa kỳ ${r.month}`;
+            document.getElementById('btnSaveText').textContent = 'Cập nhật lên GitHub';
+            document.getElementById('btnCancelEdit').classList.remove('hidden');
+
+            calculateLive();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function deleteRecord(id) {
+            const r = records.find(item => item.id === id);
+            if (!r) return;
+            if (!confirm(`Xóa dữ liệu tháng ${r.month} (${formatVND(r.totalMoney)})?`)) return;
+
+            records = records.filter(item => item.id !== id);
+            await pushToGitHub(`Xóa dữ liệu kỳ ${r.month}`);
+            renderAll();
+        }
+
+        function resetForm() {
+            document.getElementById('editingId').value = '';
+            document.getElementById('elecNew').value = '';
+            document.getElementById('waterNew').value = '';
+            document.getElementById('noteInput').value = '';
+            document.getElementById('elecPrice').value = 3550;
+            document.getElementById('waterPrice').value = 25000;
+
+            document.getElementById('formTitle').textContent = 'Nhập chỉ số kỳ mới';
+            document.getElementById('btnSaveText').textContent = 'Tính & Lưu lên GitHub';
+            document.getElementById('btnCancelEdit').classList.add('hidden');
+
+            autoFillPreviousReadings();
+            calculateLive();
+        }
+
+        // Tự động điền chỉ số cũ từ kỳ gần nhất
+        function autoFillPreviousReadings() {
+            if (document.getElementById('editingId').value) return;
+            if (records.length > 0) {
+                const latest = records[0]; // Đã sort giảm dần theo tháng
+                document.getElementById('elecOld').value = latest.elecNew;
+                document.getElementById('waterOld').value = latest.waterNew;
+            }
+        }
+
+        // --- RENDER BẢNG & BIỂU ĐỒ ---
+        function renderAll() {
+            autoFillPreviousReadings();
+            calculateLive();
+            renderTable();
+            renderChart();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('historyTableBody');
+            if (records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">Chưa có dữ liệu nào được lưu.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = records.map(r => `
+                <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-3.5 px-4">
+                        <div class="font-bold text-slate-800">${r.month}</div>
+                        ${r.note ? `<div class="text-xs text-slate-500 mt-0.5">${r.note}</div>` : ''}
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <div class="text-slate-700">${r.elecOld} → <b>${r.elecNew}</b> <span class="text-xs text-amber-600 font-medium">(${r.elecUsage} kWh)</span></div>
+                        <div class="text-xs text-slate-500">${formatVND(r.elecMoney)}</div>
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <div class="text-slate-700">${r.waterOld} → <b>${r.waterNew}</b> <span class="text-xs text-sky-600 font-medium">(${r.waterUsage} m³)</span></div>
+                        <div class="text-xs text-slate-500">${formatVND(r.waterMoney)}</div>
+                    </td>
+                    <td class="py-3.5 px-4 text-right font-bold text-emerald-600 text-base">
+                        ${formatVND(r.totalMoney)}
+                    </td>
+                    <td class="py-3.5 px-4 text-center">
+                        <div class="inline-flex items-center gap-1">
+                            <button onclick="editRecord('${r.id}')" title="Sửa" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button onclick="deleteRecord('${r.id}')" title="Xóa" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderChart() {
+            const ctx = document.getElementById('expenseChart').getContext('2d');
+            // Lấy 6 tháng gần nhất và đảo ngược để hiển thị từ trái qua phải
+            const recent = [...records].slice(0, 6).reverse();
+
+            const labels = recent.map(r => r.month);
+            const elecData = recent.map(r => r.elecMoney);
+            const waterData = recent.map(r => r.waterMoney);
+
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels.length ? labels : ['Chưa có dữ liệu'],
+                    datasets: [
+                        {
+                            label: 'Tiền điện',
+                            data: elecData.length ? elecData : [0],
+                            backgroundColor: '#f59e0b',
+                            borderRadius: 4
+                        },
+                        {
+                            label: 'Tiền nước',
+                            data: waterData.length ? waterData : [0],
+                            backgroundColor: '#0ea5e9',
+                            borderRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+                    },
+                    scales: {
+                        x: { stacked: true, grid: { display: false } },
+                        y: {
+                            stacked: true,
+                            ticks: {
+                                font: { size: 10 },
+                                callback: val => (val / 1000) + 'k'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- TIỆN ÍCH KHÁC ---
+        function copySummary() {
+            const month = document.getElementById('billingMonth').value;
+            const c = calculateLive();
+            const text = [
+                `HÓA ĐƠN ĐIỆN NƯỚC THÁNG ${month}`,
+                `• Điện: ${c.eOld} → ${c.hasElecNew ? c.eNew : '?'} (${c.eDiff} kWh × ${c.eRate.toLocaleString('vi-VN')}đ) = ${formatVND(c.eMoney)}`,
+                `• Nước: ${c.wOld} → ${c.hasWaterNew ? c.wNew : '?'} (${c.wDiff} m³ × ${c.wRate.toLocaleString('vi-VN')}đ) = ${formatVND(c.wMoney)}`,
+                `=> TỔNG CỘNG: ${formatVND(c.total)}`
+            ].join('\n');
+
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('Đã copy chi tiết hóa đơn vào bộ nhớ tạm!');
+            });
+        }
+
+        function exportLocalJSON() {
+            const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `dien-nuoc-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+
+            icon.className = type === 'error'
+                ? 'fa-solid fa-circle-exclamation text-rose-400'
+                : 'fa-solid fa-circle-check text-emerald-400';
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
